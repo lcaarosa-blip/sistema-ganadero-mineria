@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#244b36">
+    <title>ASOGASINGA</title>
+    <link rel="stylesheet" href="/styles.css">
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand-mark" aria-hidden="true">GM</div>
+      <div>
+        <p class="eyebrow">Sistema de gestión</p>
+        <h1>Ganadería Manabí ASOGASINGA</h1>
+      </div>
+      <span class="connection is-checking" id="connection-status" role="status" aria-live="polite">
+        <span class="connection-dot" aria-hidden="true"></span>
+        <span id="connection-label">Verificando conexión...</span>
+      </span>
+    </header>
+
+    <main class="page">
+      <section class="intro">
+        <div>
+          <p class="eyebrow">Resumen del hato</p>
+          <h2>Hola, aquí está tu ganadería</h2>
+          <p class="muted">Consulta y administra tus animales desde un solo lugar.</p>
+        </div>
+      </section>
+
+      <section class="summary-grid" aria-label="Resumen de registros">
+        <article class="summary-card summary-primary">
+          <span class="summary-label">Registros totales</span>
+          <strong id="total-general">—</strong>
+          <span class="summary-hint">En toda la base de datos</span>
+        </article>
+        <article class="summary-card">
+          <span class="summary-label">Animales</span>
+          <strong id="total-animales">—</strong>
+          <span class="summary-hint">Registrados en el sistema</span>
+        </article>
+        <article class="summary-card">
+          <span class="summary-label">Pesajes</span>
+          <strong id="total-pesajes">—</strong>
+          <span class="summary-hint">Controles de peso</span>
+        </article>
+        <article class="summary-card">
+          <span class="summary-label">Potreros</span>
+          <strong id="total-potreros">—</strong>
+          <span class="summary-hint">Disponibles en la finca</span>
+        </article>
+      </section>
+
+      <p id="notice" class="notice" role="status" aria-live="polite"></p>
+
+      <section class="content-grid">
+        <section class="panel form-panel">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">Registro</p>
+              <h2 id="form-title">Agregar animal</h2>
+            </div>
+          </div>
+
+          <form id="animal-form">
+            <label>
+              Código de arete *
+              <input name="codigo_arete" placeholder="Ej. EC-MAN-0251" required>
+            </label>
+            <label>
+              Nombre o alias
+              <input name="nombre_alias" placeholder="Ej. Lucero">
+            </label>
+            <div class="form-row">
+              <label>
+                Raza *
+                <input name="raza" placeholder="Ej. Brahman" required>
+              </label>
+              <label>
+                Sexo *
+                <select name="sexo" required>
+                  <option value="">Selecciona</option>
+                  <option value="H">Hembra</option>
+                  <option value="M">Macho</option>
+                </select>
+              </label>
+            </div>
+            <label>
+              Fecha de nacimiento *
+              <input name="fecha_nacimiento" type="date" required>
+            </label>
+            <div class="form-row">
+              <label>
+                Propósito *
+                <select name="proposito" required>
+                  <option value="">Selecciona</option>
+                  <option value="Leche">Leche</option>
+                  <option value="Carne">Carne</option>
+                  <option value="Doble Proposito">Doble propósito</option>
+                </select>
+              </label>
+              <label>
+                Estado
+                <select name="estado">
+                  <option value="Activo">Activo</option>
+                  <option value="Vendido">Vendido</option>
+                  <option value="Descartado">Descartado</option>
+                  <option value="Fallecido">Fallecido</option>
+                </select>
+              </label>
+            </div>
+            <label>
+              Potrero *
+              <select name="id_potrero" id="potrero-select" required>
+                <option value="">Cargando potreros...</option>
+              </select>
+            </label>
+            <div class="form-actions">
+              <button class="button button-primary" type="submit" id="submit-button">Guardar animal</button>
+              <button class="button button-secondary" type="button" id="cancel-edit" hidden>Cancelar</button>
+            </div>
+            <p class="form-help">Los campos con * son obligatorios.</p>
+          </form>
+        </section>
+
+        <section class="panel animals-panel">
+          <div class="panel-heading list-heading">
+            <div>
+              <p class="eyebrow">Tu hato</p>
+              <h2>Animales registrados</h2>
+            </div>
+            <label class="search">
+              <span class="visually-hidden">Buscar animales</span>
+              <input id="search-input" type="search" placeholder="Buscar arete o raza">
+            </label>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Arete / nombre</th>
+                  <th>Raza</th>
+                  <th>Sexo</th>
+                  <th>Propósito</th>
+                  <th>Potrero</th>
+                  <th>Estado</th>
+                  <th><span class="visually-hidden">Acciones</span></th>
+                </tr>
+              </thead>
+              <tbody id="animals-table">
+                <tr><td class="table-message" colspan="7">Cargando animales...</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="table-footer" id="table-count"></p>
+        </section>
+      </section>
+      <footer>Ganadería Manabí <span>·</span> Administración sencilla de tu finca</footer>
+    </main>
+  </body>
+</html>
