@@ -1,0 +1,237 @@
+import express from "express";
+import cors from "cors";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import pool from "./db.js";
+
+const app = express();
+const PORT = 3000;
+const currentDirectory = path.dirname(fileURLToPath(import.meta.url));
+
+app.use(cors());
+app.use(express.json());
+app.use(express.static(path.resolve(currentDirectory, "../frontend")));
+
+// ==========================================
+// 1. AUDITORÍA Y CONTEOS EN VIVO (Rúbrica)
+// ==========================================
+app.get("/api/auditoria", async (req, res) => {
+  try {
+    const [conteos] = await pool.query(`
+      SELECT 'potreros' AS tabla, COUNT(*) AS total FROM potreros
+      UNION ALL SELECT 'animales', COUNT(*) FROM animales
+      UNION ALL SELECT 'pesajes', COUNT(*) FROM pesajes
+      UNION ALL SELECT 'registros_sanitarios', COUNT(*) FROM registros_sanitarios
+      UNION ALL SELECT 'produccion_leche', COUNT(*) FROM produccion_leche
+    `);
+    const totalGeneral = conteos.reduce((acc, row) => acc + Number(row.total), 0);
+    res.json({ totalGeneral, desglose: conteos });
+  } catch (error) {
+    res.status(500).json({ error: "Error al obtener auditoría: " + error.message });
+  }
+});
+
+// ==========================================
+// 2. POTREROS (Para llenar selectores en UI)
+// ==========================================
+app.get("/api/potreros", async (req, res) => {
+  try {
+    const [rows] = await pool.query("SELECT * FROM potreros ORDER BY nombre_potrero ASC");
+    res.json(rows);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// ==========================================
+// 3. CRUD COMPLETO DE ANIMALES
+// ==========================================
+
+// READ: Listar animales (con filtro opcional por arete o raza)
+app.get("/api/animales", async (req, res) => {
+  try {
+    const { buscar = "" } = req.query;
+    const [rows] = await pool.query(
+      `SELECT animales.*, potreros.nombre_potrero
+       FROM animales
+       INNER JOIN potreros ON animales.id_potrero = potreros.id_potrero
+       WHERE animales.codigo_arete LIKE ? OR animales.raza LIKE ? OR animales.nombre_alias LIKE ?
+       ORDER BY animales.id_animal DESC`,
+      [`%${buscar}%`, `%${buscar}%`, `%${buscar}%`]
+    );
+    res.json(rows);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// CREATE: Registrar nuevo animal con validaciones
+app.post("/api/animales", async (req, res) => {
+  try {
+    const { codigo_arete, nombre_alias, raza, sexo, fecha_nacimiento, proposito, estado, id_potrero } = req.body;
+
+    // Validaciones de campos obligatorios
+    if (!codigo_arete || !raza || !sexo || !fecha_nacimiento || !proposito || !id_potrero) {
+      return res.status(400).json({ error: "Todos los campos obligatorios deben completarse." });
+    }
+    if (!["M", "H"].includes(sexo)) {
+      return res.status(400).json({ error: "El sexo debe ser 'M' o 'H'." });
+    }
+    if (!["Leche", "Carne", "Doble Proposito"].includes(proposito)) {
+      return res.status(400).json({ error: "Propósito inválido." });
+    }
+    if (new Date(fecha_nacimiento) > new Date()) {
+      return res.status(400).json({ error: "La fecha de nacimiento no puede ser futura." });
+    }
+
+    const [result] = await pool.query(
+      `INSERT INTO animales (codigo_arete, nombre_alias, raza, sexo, fecha_nacimiento, proposito, estado, id_potrero)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        codigo_arete.trim().toUpperCase(),
+        nombre_alias ? nombre_alias.trim() : null,
+        raza.trim(),
+        sexo,
+        fecha_nacimiento,
+        proposito,
+        estado || "Activo",
+        Number(id_potrero)
+      ]
+    );
+
+    res.status(201).json({
+      mensaje: "Animal registrado correctamente",
+      id_animal: result.insertId
+    });
+  } catch (error) {
+    if (error.code === "ER_DUP_ENTRY") {
+      return res.status(409).json({ error: "El código de arete ya existe en la base de datos." });
+    }
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// UPDATE: Actualizar datos de un animal
+app.put("/api/animales/:id", async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { codigo_arete, nombre_alias, raza, sexo, fecha_nacimiento, proposito, estado, id_potrero } = req.body;
+
+    if (!codigo_arete || !raza || !sexo || !fecha_nacimiento || !proposito || !estado || !id_potrero) {
+      return res.status(400).json({ error: "Faltan campos obligatorios para actualizar." });
+    }
+    if (new Date(fecha_nacimiento) > new Date()) {
+      return res.status(400).json({ error: "La fecha de nacimiento no puede ser futura." });
+    }
+
+    const [result] = await pool.query(
+      `UPDATE animales
+       SET codigo_arete = ?, nombre_alias = ?, raza = ?, sexo = ?, fecha_nacimiento = ?, proposito = ?, estado = ?, id_potrero = ?
+       WHERE id_animal = ?`,
+      [
+        codigo_arete.trim().toUpperCase(),
+        nombre_alias ? nombre_alias.trim() : null,
+        raza.trim(),
+        sexo,
+        fecha_nacimiento,
+        proposito,
+        estado,
+        Number(id_potrero),
+        Number(id)
+      ]
+    );
+
+    if (result.affectedRows === 0) {
+      return res.status(404).json({ error: "Animal no encontrado." });
+    }
+    res.json({ mensaje: "Animal actualizado correctamente" });
+  } catch (error) {
+    if (error.code === "ER_DUP_ENTRY") {
+      return res.status(409).json({ error: "Ya existe otro animal con ese código de arete." });
+    }
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// DELETE: Eliminar animal
+app.delete("/api/animales/:id", async (req, res) => {
+  try {
+    const { id } = req.params;
+    const [result] = await pool.query("DELETE FROM animales WHERE id_animal = ?", [Number(id)]);
+    if (result.affectedRows === 0) {
+      return res.status(404).json({ error: "Animal no encontrado." });
+    }
+    res.json({ mensaje: "Animal eliminado correctamente" });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// ==========================================
+// 4. REGISTRO DE PESAJES Y SALUD (Transaccional)
+// ==========================================
+app.get("/api/pesajes", async (req, res) => {
+  try {
+    const [rows] = await pool.query(`
+      SELECT pesajes.*, animales.codigo_arete, animales.raza
+      FROM pesajes
+      INNER JOIN animales ON pesajes.id_animal = animales.id_animal
+      ORDER BY pesajes.id_pesaje DESC LIMIT 50
+    `);
+    res.json(rows);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.post("/api/pesajes", async (req, res) => {
+  try {
+    const { id_animal, fecha_pesaje, peso_kg, condicion_corporal, tipo_suplemento } = req.body;
+    const peso = Number(peso_kg);
+    const cond = Number(condicion_corporal);
+
+    if (!id_animal || !fecha_pesaje || isNaN(peso) || isNaN(cond)) {
+      return res.status(400).json({ error: "Datos de pesaje incompletos o inválidos." });
+    }
+    if (peso < 15 || peso > 1500) {
+      return res.status(400).json({ error: "El peso debe estar entre 15 kg y 1,500 kg." });
+    }
+    if (cond < 1 || cond > 5) {
+      return res.status(400).json({ error: "La condición corporal debe estar entre 1 y 5." });
+    }
+
+    const [result] = await pool.query(
+      "INSERT INTO pesajes (id_animal, fecha_pesaje, peso_kg, condicion_corporal, tipo_suplemento) VALUES (?, ?, ?, ?, ?)",
+      [Number(id_animal), fecha_pesaje, peso, cond, tipo_suplemento || "Ninguno"]
+    );
+    res.status(201).json({ mensaje: "Pesaje registrado correctamente", id_pesaje: result.insertId });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.post("/api/sanitarios", async (req, res) => {
+  try {
+    const { id_animal, fecha_evento, tipo_evento, diagnostico, medicamento, costo_usd } = req.body;
+    const costo = Number(costo_usd ?? 0);
+
+    if (!id_animal || !fecha_evento || !tipo_evento || !diagnostico || !medicamento) {
+      return res.status(400).json({ error: "Todos los campos sanitarios son obligatorios." });
+    }
+    if (isNaN(costo) || costo < 0) {
+      return res.status(400).json({ error: "El costo no puede ser negativo." });
+    }
+
+    const [result] = await pool.query(
+      "INSERT INTO registros_sanitarios (id_animal, fecha_evento, tipo_evento, diagnostico, medicamento, costo_usd) VALUES (?, ?, ?, ?, ?, ?)",
+      [Number(id_animal), fecha_evento, tipo_evento, diagnostico.trim(), medicamento.trim(), costo]
+    );
+    res.status(201).json({ mensaje: "Evento sanitario registrado", id_sanitario: result.insertId });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.listen(PORT, () => {
+  console.log(`Servidor Backend Ganadero activo en http://localhost:${PORT}`);
+});
