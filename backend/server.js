@@ -5,8 +5,20 @@ import { fileURLToPath } from "node:url";
 import pool from "./db.js";
 
 const app = express();
-const PORT = 3000;
+const PORT = Number(process.env.PORT) || 3000;
 const currentDirectory = path.dirname(fileURLToPath(import.meta.url));
+
+async function getNextAnimalCode() {
+  const [rows] = await pool.query(`
+    SELECT GREATEST(
+      (SELECT COALESCE(MAX(id_animal), 0) + 1 FROM animales),
+      (SELECT COALESCE(MAX(CAST(SUBSTRING_INDEX(codigo_arete, '-', -1) AS UNSIGNED)), 0) + 1
+       FROM animales
+       WHERE codigo_arete REGEXP '^EC-MAN-[0-9]+$')
+    ) AS siguiente
+  `);
+  return `EC-MAN-${String(rows[0].siguiente).padStart(4, "0")}`;
+}
 
 app.use(cors());
 app.use(express.json());
@@ -47,6 +59,14 @@ app.get("/api/potreros", async (req, res) => {
 // 3. CRUD COMPLETO DE ANIMALES
 // ==========================================
 
+app.get("/api/animales/siguiente-codigo", async (req, res) => {
+  try {
+    res.json({ codigo_arete: await getNextAnimalCode() });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
 // READ: Listar animales (con filtro opcional por arete o raza)
 app.get("/api/animales", async (req, res) => {
   try {
@@ -68,10 +88,10 @@ app.get("/api/animales", async (req, res) => {
 // CREATE: Registrar nuevo animal con validaciones
 app.post("/api/animales", async (req, res) => {
   try {
-    const { codigo_arete, nombre_alias, raza, sexo, fecha_nacimiento, proposito, estado, id_potrero } = req.body;
+    const { nombre_alias, raza, sexo, fecha_nacimiento, proposito, estado, id_potrero } = req.body;
 
     // Validaciones de campos obligatorios
-    if (!codigo_arete || !raza || !sexo || !fecha_nacimiento || !proposito || !id_potrero) {
+    if (!raza || !sexo || !fecha_nacimiento || !proposito || !id_potrero) {
       return res.status(400).json({ error: "Todos los campos obligatorios deben completarse." });
     }
     if (!["M", "H"].includes(sexo)) {
@@ -84,6 +104,7 @@ app.post("/api/animales", async (req, res) => {
       return res.status(400).json({ error: "La fecha de nacimiento no puede ser futura." });
     }
 
+    const codigo_arete = await getNextAnimalCode();
     const [result] = await pool.query(
       `INSERT INTO animales (codigo_arete, nombre_alias, raza, sexo, fecha_nacimiento, proposito, estado, id_potrero)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -101,7 +122,8 @@ app.post("/api/animales", async (req, res) => {
 
     res.status(201).json({
       mensaje: "Animal registrado correctamente",
-      id_animal: result.insertId
+      id_animal: result.insertId,
+      codigo_arete
     });
   } catch (error) {
     if (error.code === "ER_DUP_ENTRY") {
@@ -115,9 +137,9 @@ app.post("/api/animales", async (req, res) => {
 app.put("/api/animales/:id", async (req, res) => {
   try {
     const { id } = req.params;
-    const { codigo_arete, nombre_alias, raza, sexo, fecha_nacimiento, proposito, estado, id_potrero } = req.body;
+    const { nombre_alias, raza, sexo, fecha_nacimiento, proposito, estado, id_potrero } = req.body;
 
-    if (!codigo_arete || !raza || !sexo || !fecha_nacimiento || !proposito || !estado || !id_potrero) {
+    if (!raza || !sexo || !fecha_nacimiento || !proposito || !estado || !id_potrero) {
       return res.status(400).json({ error: "Faltan campos obligatorios para actualizar." });
     }
     if (new Date(fecha_nacimiento) > new Date()) {
@@ -126,10 +148,9 @@ app.put("/api/animales/:id", async (req, res) => {
 
     const [result] = await pool.query(
       `UPDATE animales
-       SET codigo_arete = ?, nombre_alias = ?, raza = ?, sexo = ?, fecha_nacimiento = ?, proposito = ?, estado = ?, id_potrero = ?
+       SET nombre_alias = ?, raza = ?, sexo = ?, fecha_nacimiento = ?, proposito = ?, estado = ?, id_potrero = ?
        WHERE id_animal = ?`,
       [
-        codigo_arete.trim().toUpperCase(),
         nombre_alias ? nombre_alias.trim() : null,
         raza.trim(),
         sexo,
