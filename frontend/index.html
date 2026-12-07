@@ -136,6 +136,66 @@
               <input id="search-input" type="search" placeholder="Buscar arete o raza">
             </label>
           </div>
+          <div class="filters-bar" aria-label="Filtros de animales">
+            <label class="filter-field">
+              <span>Propósito</span>
+              <select id="filter-proposito">
+                <option value="">Todos</option>
+                <option value="Leche">Leche</option>
+                <option value="Carne">Carne</option>
+                <option value="Doble Proposito">Doble propósito</option>
+              </select>
+            </label>
+            <label class="filter-field">
+              <span>Potrero</span>
+              <select id="filter-potrero">
+                <option value="">Todos los potreros</option>
+              </select>
+            </label>
+            <label class="filter-field">
+              <span>Sexo</span>
+              <select id="filter-sexo">
+                <option value="">Todos</option>
+                <option value="H">Hembra</option>
+                <option value="M">Macho</option>
+              </select>
+            </label>
+            <label class="filter-field">
+              <span>Estado</span>
+              <select id="filter-estado">
+                <option value="">Todos</option>
+                <option value="Activo">Activo</option>
+                <option value="Vendido">Vendido</option>
+                <option value="Descartado">Descartado</option>
+                <option value="Fallecido">Fallecido</option>
+              </select>
+            </label>
+            <label class="filter-field">
+              <span>Nacimiento</span>
+              <select id="filter-nacimiento">
+                <option value="">Cualquier fecha</option>
+                <option value="3m">Últimos 3 meses</option>
+                <option value="6m">Últimos 6 meses</option>
+                <option value="12m">Último año</option>
+                <option value="gt1y">Mayores de 1 año</option>
+                <option value="gt2y">Mayores de 2 años</option>
+                <option value="custom">Rango de fechas...</option>
+              </select>
+            </label>
+            <button type="button" class="button button-secondary filter-clear" id="clear-filters" hidden>
+              Limpiar filtros
+            </button>
+          </div>
+          <div class="custom-date-range" id="custom-date-range" hidden>
+            <label class="filter-field">
+              <span>Nacido desde</span>
+              <input type="date" id="filter-fecha-desde">
+            </label>
+            <label class="filter-field">
+              <span>Nacido hasta</span>
+              <input type="date" id="filter-fecha-hasta">
+            </label>
+          </div>
           <div class="table-wrap">
             <table>
               <thead>
@@ -143,6 +203,7 @@
                   <th>Arete / nombre</th>
                   <th>Raza</th>
                   <th>Sexo</th>
+                  <th>Nacimiento</th>
                   <th>Propósito</th>
                   <th>Potrero</th>
                   <th>Estado</th>
@@ -150,11 +211,24 @@
                 </tr>
               </thead>
               <tbody id="animals-table">
-                <tr><td class="table-message" colspan="7">Cargando animales...</td></tr>
+                <tr><td class="table-message" colspan="8">Cargando animales...</td></tr>
               </tbody>
             </table>
           </div>
-          <p class="table-footer" id="table-count"></p>
+          <div class="table-footer">
+            <p class="table-summary" id="table-count"></p>
+            <div class="pagination-controls">
+              <label class="page-size">
+                <span>Mostrar</span>
+                <select id="page-size-select" aria-label="Registros por página">
+                  <option value="10" selected>10</option>
+                  <option value="25">25</option>
+                  <option value="50">50</option>
+                </select>
+              </label>
+              <nav class="pagination" id="pagination" aria-label="Paginación de animales"></nav>
+            </div>
+          </div>
         </section>
       </section>
       <footer>Ganadería Manabí <span>·</span> Administración sencilla de tu finca</footer>

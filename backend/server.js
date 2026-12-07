@@ -67,19 +67,98 @@ app.get("/api/animales/siguiente-codigo", async (req, res) => {
   }
 });
 
-// READ: Listar animales (con filtro opcional por arete o raza)
+// READ: Listar animales (con filtros combinables y paginación)
 app.get("/api/animales", async (req, res) => {
   try {
-    const { buscar = "" } = req.query;
+    const buscar = String(req.query.buscar || "").trim();
+    const proposito = String(req.query.proposito || "").trim();
+    const sexo = String(req.query.sexo || "").trim();
+    const estado = String(req.query.estado || "").trim();
+    const nacimiento = String(req.query.nacimiento || "").trim();
+    const fechaDesde = String(req.query.fecha_desde || "").trim();
+    const fechaHasta = String(req.query.fecha_hasta || "").trim();
+    const idPotrero = Number.parseInt(req.query.id_potrero, 10);
+
+    const requestedPage = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
+    const limit = Math.min(100, Math.max(1, Number.parseInt(req.query.limit, 10) || 10));
+
+    const conditions = [];
+    const filterParams = [];
+
+    if (buscar) {
+      conditions.push(
+        "(animales.codigo_arete LIKE ? OR animales.raza LIKE ? OR animales.nombre_alias LIKE ?)"
+      );
+      filterParams.push(`%${buscar}%`, `%${buscar}%`, `%${buscar}%`);
+    }
+    if (["Leche", "Carne", "Doble Proposito"].includes(proposito)) {
+      conditions.push("animales.proposito = ?");
+      filterParams.push(proposito);
+    }
+    if (["M", "H"].includes(sexo)) {
+      conditions.push("animales.sexo = ?");
+      filterParams.push(sexo);
+    }
+    if (["Activo", "Vendido", "Descartado", "Fallecido"].includes(estado)) {
+      conditions.push("animales.estado = ?");
+      filterParams.push(estado);
+    }
+    if (Number.isInteger(idPotrero) && idPotrero > 0) {
+      conditions.push("animales.id_potrero = ?");
+      filterParams.push(idPotrero);
+    }
+
+    const birthPresets = {
+      "3m": "animales.fecha_nacimiento >= DATE_SUB(CURDATE(), INTERVAL 3 MONTH)",
+      "6m": "animales.fecha_nacimiento >= DATE_SUB(CURDATE(), INTERVAL 6 MONTH)",
+      "12m": "animales.fecha_nacimiento >= DATE_SUB(CURDATE(), INTERVAL 12 MONTH)",
+      gt1y: "animales.fecha_nacimiento < DATE_SUB(CURDATE(), INTERVAL 1 YEAR)",
+      gt2y: "animales.fecha_nacimiento < DATE_SUB(CURDATE(), INTERVAL 2 YEAR)"
+    };
+    if (birthPresets[nacimiento]) {
+      conditions.push(birthPresets[nacimiento]);
+    }
+
+    const datePattern = /^\d{4}-\d{2}-\d{2}$/;
+    if (datePattern.test(fechaDesde)) {
+      conditions.push("animales.fecha_nacimiento >= ?");
+      filterParams.push(fechaDesde);
+    }
+    if (datePattern.test(fechaHasta)) {
+      conditions.push("animales.fecha_nacimiento <= ?");
+      filterParams.push(fechaHasta);
+    }
+
+    const whereClause = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
+
+    const [[countRow]] = await pool.query(
+      `SELECT COUNT(*) AS total FROM animales ${whereClause}`,
+      filterParams
+    );
+    const total = Number(countRow.total) || 0;
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+    const page = Math.min(requestedPage, totalPages);
+    const offset = (page - 1) * limit;
+
     const [rows] = await pool.query(
       `SELECT animales.*, potreros.nombre_potrero
        FROM animales
        INNER JOIN potreros ON animales.id_potrero = potreros.id_potrero
-       WHERE animales.codigo_arete LIKE ? OR animales.raza LIKE ? OR animales.nombre_alias LIKE ?
-       ORDER BY animales.id_animal DESC`,
-      [`%${buscar}%`, `%${buscar}%`, `%${buscar}%`]
+       ${whereClause}
+       ORDER BY animales.id_animal DESC
+       LIMIT ? OFFSET ?`,
+      [...filterParams, limit, offset]
     );
-    res.json(rows);
+
+    res.json({
+      data: rows,
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages
+      }
+    });
   } catch (error) {
     res.status(500).json({ error: error.message });
   }
