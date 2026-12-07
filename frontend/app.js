@@ -10,11 +10,26 @@ const cancelEditButton = document.querySelector("#cancel-edit");
 const submitButton = document.querySelector("#submit-button");
 const formTitle = document.querySelector("#form-title");
 const tableCount = document.querySelector("#table-count");
+const paginationNav = document.querySelector("#pagination");
+const pageSizeSelect = document.querySelector("#page-size-select");
+const filterProposito = document.querySelector("#filter-proposito");
+const filterPotrero = document.querySelector("#filter-potrero");
+const filterSexo = document.querySelector("#filter-sexo");
+const filterEstado = document.querySelector("#filter-estado");
+const filterNacimiento = document.querySelector("#filter-nacimiento");
+const filterFechaDesde = document.querySelector("#filter-fecha-desde");
+const filterFechaHasta = document.querySelector("#filter-fecha-hasta");
+const customDateRange = document.querySelector("#custom-date-range");
+const clearFiltersButton = document.querySelector("#clear-filters");
 
 let animals = [];
 let editingAnimalId = null;
 let nextAnimalCode = "";
 let searchTimer;
+let currentPage = 1;
+let pageSize = Number(pageSizeSelect?.value) || 10;
+let totalAnimals = 0;
+let totalPages = 1;
 
 async function request(url, options = {}) {
   const response = await fetch(url, {
@@ -65,8 +80,10 @@ async function loadAudit() {
 async function loadPotreros() {
   const potreros = await request("/api/potreros");
   potreroSelect.replaceChildren(new Option("Selecciona un potrero", ""));
+  filterPotrero.replaceChildren(new Option("Todos los potreros", ""));
   for (const potrero of potreros) {
     potreroSelect.add(new Option(potrero.nombre_potrero, potrero.id_potrero));
+    filterPotrero.add(new Option(potrero.nombre_potrero, potrero.id_potrero));
   }
 }
 
@@ -93,12 +110,19 @@ function displayDate(value) {
 
 function renderAnimals() {
   tableBody.replaceChildren();
-  tableCount.textContent = `${animals.length.toLocaleString("es-EC")} animales`;
+
+  if (totalAnimals === 0) {
+    tableCount.textContent = "0 animales";
+  } else {
+    const start = (currentPage - 1) * pageSize + 1;
+    const end = Math.min(start + animals.length - 1, totalAnimals);
+    tableCount.textContent = `Mostrando ${start.toLocaleString("es-EC")}–${end.toLocaleString("es-EC")} de ${totalAnimals.toLocaleString("es-EC")} animales`;
+  }
 
   if (!animals.length) {
     const row = document.createElement("tr");
     const cell = addCell(row, "No se encontraron animales.");
-    cell.colSpan = 7;
+    cell.colSpan = 8;
     cell.className = "table-message";
     tableBody.append(row);
     return;
@@ -118,6 +142,7 @@ function renderAnimals() {
 
     addCell(row, animal.raza);
     addCell(row, animal.sexo === "H" ? "Hembra" : "Macho");
+    addCell(row, displayDate(animal.fecha_nacimiento));
     addCell(row, animal.proposito === "Doble Proposito" ? "Doble propósito" : animal.proposito);
     addCell(row, animal.nombre_potrero);
 
@@ -148,10 +173,132 @@ function renderAnimals() {
   }
 }
 
-async function loadAnimals(search = "") {
-  const query = new URLSearchParams({ buscar: search });
-  animals = await request(`/api/animales?${query}`);
+function getVisiblePages(current, total) {
+  if (total <= 7) {
+    return Array.from({ length: total }, (_, index) => index + 1);
+  }
+  const pages = [1];
+  const start = Math.max(2, current - 1);
+  const end = Math.min(total - 1, current + 1);
+
+  if (start > 2) pages.push("...");
+  for (let page = start; page <= end; page += 1) {
+    pages.push(page);
+  }
+  if (end < total - 1) pages.push("...");
+  pages.push(total);
+  return pages;
+}
+
+function createPageButton(label, targetPage, { active = false, disabled = false, ariaLabel } = {}) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = `page-button${active ? " active" : ""}`;
+  button.textContent = label;
+  button.disabled = disabled;
+  if (ariaLabel) button.setAttribute("aria-label", ariaLabel);
+  if (active) button.setAttribute("aria-current", "page");
+  if (!disabled && !active) {
+    button.addEventListener("click", () => goToPage(targetPage));
+  }
+  return button;
+}
+
+function renderPagination() {
+  paginationNav.replaceChildren();
+
+  if (totalAnimals === 0) return;
+
+  paginationNav.append(
+    createPageButton("Anterior", currentPage - 1, {
+      disabled: currentPage <= 1,
+      ariaLabel: "Página anterior"
+    })
+  );
+
+  for (const item of getVisiblePages(currentPage, totalPages)) {
+    if (item === "...") {
+      const ellipsis = document.createElement("span");
+      ellipsis.className = "page-ellipsis";
+      ellipsis.textContent = "…";
+      ellipsis.setAttribute("aria-hidden", "true");
+      paginationNav.append(ellipsis);
+    } else {
+      paginationNav.append(
+        createPageButton(String(item), item, {
+          active: item === currentPage,
+          ariaLabel: `Página ${item}`
+        })
+      );
+    }
+  }
+
+  paginationNav.append(
+    createPageButton("Siguiente", currentPage + 1, {
+      disabled: currentPage >= totalPages,
+      ariaLabel: "Página siguiente"
+    })
+  );
+}
+
+function hasActiveFilters() {
+  return Boolean(
+    searchInput.value.trim() ||
+    filterProposito.value ||
+    filterPotrero.value ||
+    filterSexo.value ||
+    filterEstado.value ||
+    filterNacimiento.value ||
+    filterFechaDesde.value ||
+    filterFechaHasta.value
+  );
+}
+
+function syncFilterUI() {
+  customDateRange.hidden = filterNacimiento.value !== "custom";
+  clearFiltersButton.hidden = !hasActiveFilters();
+}
+
+async function goToPage(page) {
+  try {
+    await loadAnimals(page);
+  } catch (error) {
+    showNotice(error.message, "error");
+  }
+}
+
+async function loadAnimals(page = currentPage) {
+  syncFilterUI();
+  const query = new URLSearchParams({
+    page: String(page),
+    limit: String(pageSize)
+  });
+
+  const search = searchInput.value.trim();
+  if (search) query.set("buscar", search);
+  if (filterProposito.value) query.set("proposito", filterProposito.value);
+  if (filterPotrero.value) query.set("id_potrero", filterPotrero.value);
+  if (filterSexo.value) query.set("sexo", filterSexo.value);
+  if (filterEstado.value) query.set("estado", filterEstado.value);
+
+  if (filterNacimiento.value === "custom") {
+    if (filterFechaDesde.value) query.set("fecha_desde", filterFechaDesde.value);
+    if (filterFechaHasta.value) query.set("fecha_hasta", filterFechaHasta.value);
+  } else if (filterNacimiento.value) {
+    query.set("nacimiento", filterNacimiento.value);
+  }
+
+  const result = await request(`/api/animales?${query}`);
+  if (!result || !result.pagination) {
+    throw new Error("Reinicia el servidor backend (npm start) para activar la paginación y los filtros.");
+  }
+
+  animals = result.data;
+  currentPage = result.pagination.page;
+  totalAnimals = result.pagination.total;
+  totalPages = result.pagination.totalPages;
   renderAnimals();
+  renderPagination();
 }
 
 function beginEdit(animal) {
@@ -201,7 +348,7 @@ form.addEventListener("submit", async (event) => {
     resetForm();
     showNotice(isEditing ? "Animal actualizado correctamente." : "Animal registrado correctamente.", "success");
     await Promise.all([
-      loadAnimals(searchInput.value.trim()),
+      loadAnimals(isEditing ? currentPage : 1),
       loadAudit(),
       ...(!isEditing ? [loadNextAnimalCode()] : [])
     ]);
@@ -214,15 +361,56 @@ form.addEventListener("submit", async (event) => {
 
 cancelEditButton.addEventListener("click", resetForm);
 
+async function applyFilters() {
+  try {
+    await loadAnimals(1);
+  } catch (error) {
+    showNotice(error.message, "error");
+  }
+}
+
 searchInput.addEventListener("input", () => {
+  syncFilterUI();
   clearTimeout(searchTimer);
-  searchTimer = setTimeout(async () => {
-    try {
-      await loadAnimals(searchInput.value.trim());
-    } catch (error) {
-      showNotice(error.message, "error");
-    }
-  }, 250);
+  searchTimer = setTimeout(applyFilters, 250);
+});
+
+for (const control of [
+  filterProposito,
+  filterPotrero,
+  filterSexo,
+  filterEstado,
+  filterFechaDesde,
+  filterFechaHasta
+]) {
+  control.addEventListener("change", applyFilters);
+}
+
+filterNacimiento.addEventListener("change", () => {
+  if (filterNacimiento.value !== "custom") {
+    filterFechaDesde.value = "";
+    filterFechaHasta.value = "";
+  }
+  syncFilterUI();
+  applyFilters();
+});
+
+clearFiltersButton.addEventListener("click", () => {
+  searchInput.value = "";
+  filterProposito.value = "";
+  filterPotrero.value = "";
+  filterSexo.value = "";
+  filterEstado.value = "";
+  filterNacimiento.value = "";
+  filterFechaDesde.value = "";
+  filterFechaHasta.value = "";
+  syncFilterUI();
+  applyFilters();
+});
+
+pageSizeSelect.addEventListener("change", () => {
+  pageSize = Number(pageSizeSelect.value) || 10;
+  applyFilters();
 });
 
 async function deleteAnimal(animal) {
@@ -232,7 +420,7 @@ async function deleteAnimal(animal) {
   try {
     await request(`/api/animales/${animal.id_animal}`, { method: "DELETE" });
     showNotice("Animal eliminado correctamente.", "success");
-    await Promise.all([loadAnimals(searchInput.value.trim()), loadAudit()]);
+    await Promise.all([loadAnimals(currentPage), loadAudit()]);
   } catch (error) {
     showNotice(error.message, "error");
   }

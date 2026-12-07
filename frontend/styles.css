@@ -294,6 +294,52 @@ select:focus {
   width: min(260px, 45%);
 }
 
+.filters-bar {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr)) auto;
+  align-items: end;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 12px;
+  border: 1px solid #edf0ec;
+  border-radius: 8px;
+  background: #f8faf7;
+}
+
+.filter-field {
+  gap: 5px;
+  font-size: 11px;
+}
+
+.filter-field select,
+.filter-field input {
+  min-height: 34px;
+  padding: 6px 8px;
+  font-size: 12px;
+}
+
+.filter-clear {
+  min-height: 34px;
+  padding: 6px 11px;
+  white-space: nowrap;
+}
+
+.custom-date-range {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 210px));
+  gap: 10px;
+  margin: -4px 0 12px;
+  padding: 10px 12px;
+  border: 1px solid #edf0ec;
+  border-radius: 8px;
+  background: #f8faf7;
+}
+
+.custom-date-range[hidden],
+.filter-clear[hidden] {
+  display: none;
+}
+
 .table-wrap {
   overflow: auto;
   border: 1px solid #edf0ec;
@@ -391,8 +437,84 @@ tbody tr:hover {
 }
 
 .table-footer {
-  margin: 12px 0 0;
-  font-size: 11px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 14px 0 0;
+  font-size: 12px;
+}
+
+.table-summary {
+  margin: 0;
+}
+
+.pagination-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.page-size {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  color: #6e7c71;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.page-size select {
+  width: auto;
+  min-height: 32px;
+  padding: 4px 8px;
+  font-size: 12px;
+}
+
+.pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.page-button {
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0 9px;
+  border: 1px solid #dce3db;
+  border-radius: 6px;
+  color: #3a5242;
+  background: #fff;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.page-button:hover:not(:disabled) {
+  border-color: #b7c8b8;
+  background: #f3f7f2;
+}
+
+.page-button.active {
+  border-color: #2e6443;
+  color: #fff;
+  background: #2e6443;
+}
+
+.page-button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.page-ellipsis {
+  padding: 0 4px;
+  color: #89938b;
+  font-weight: 700;
+  user-select: none;
 }
 
 footer {
@@ -424,6 +546,10 @@ footer span {
 
   .panel {
     padding: 16px;
+  }
+
+  .filters-bar {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
@@ -488,5 +614,14 @@ footer span {
 
   .search {
     width: 100%;
+  }
+
+  .filters-bar,
+  .custom-date-range {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .filter-clear {
+    grid-column: 1 / -1;
   }
 }
