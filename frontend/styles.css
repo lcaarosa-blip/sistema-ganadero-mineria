@@ -759,8 +759,26 @@ footer span {
   line-height: 1.4;
 }
 
+.alerts-panel .list-heading {
+  flex-wrap: wrap;
+  align-items: end;
+}
+
+.alerts-controls {
+  display: grid;
+  grid-template-columns: minmax(210px, 250px) minmax(210px, 250px);
+  align-items: end;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.alerts-controls .analytics-search,
+.alerts-controls .analytics-filter {
+  width: 100%;
+}
+
 .analytics-filter {
-  width: min(280px, 100%);
+  width: min(260px, 100%);
 }
 
 .severity-badge {
@@ -1220,8 +1238,13 @@ footer span {
     flex-direction: column;
   }
 
-  .search {
+  .search,
+  .alerts-controls {
     width: 100%;
+  }
+
+  .alerts-controls {
+    grid-template-columns: 1fr;
   }
 
   .filters-bar,

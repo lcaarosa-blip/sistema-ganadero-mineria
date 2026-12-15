@@ -1,30 +1,3 @@
-"""Pipeline ETL, preprocesamiento sin data leakage y dos modelos de minería de datos.
-
-Fases implementadas:
-1. Extracción (E): Consulta SQL con JOIN entre animales, potreros, pesajes,
-   registros_sanitarios y produccion_leche para consolidar un dataset a nivel de animal.
-2. Limpieza (T):
-   - Diagnóstico e imputación de valores nulos (SimpleImputer mediana en numéricas;
-     moda / "Ninguno" en categóricas).
-   - Detección y tratamiento de outliers mediante IQR (1.5x) / percentiles (1%–99%)
-     sobre peso_kg, costo_usd y litros de leche, documentando los atípicos detectados.
-3. Transformación y escalado (T):
-   - OneHotEncoder(handle_unknown="ignore") para raza, sexo, proposito, tipo_pasto y tipo_suplemento.
-   - StandardScaler() sobre variables numéricas, encapsulado en Pipeline / ColumnTransformer
-     ajustado exclusivamente sobre X_train para evitar fuga de datos (data leakage).
-4. Dos Modelos de Minería de Datos:
-   - Modelo 1 — Supervisado (Regresión): Predicción de peso esperado (`ultimo_peso`) comparando
-     Ridge, RandomForestRegressor y GradientBoostingRegressor con train_test_split(test_size=0.2,
-     random_state=42) y GridSearchCV(cv=5). Calcula R², RMSE, MAE e importancia de variables.
-   - Modelo 2 — No Supervisado (Clustering): Segmentación gerencial con KMeans sobre peso,
-     edad, condición corporal, costo sanitario y producción lechera, evaluando k ∈ {2, 3, 4, 5}
-     mediante método del codo (inercia) y Coeficiente de Silueta (Silhouette Score).
-5. Carga (L):
-   - Exporta `mineria/resultados_mineria.json` (métricas, clústeres, importancia de variables,
-     predicciones y alertas tempranas accionables), serializa pipelines con joblib e inserta
-     el resumen en la tabla auxiliar `resultados_mineria`.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -42,7 +15,7 @@ import mysql.connector
 import numpy as np
 import pandas as pd
 from dotenv import load_dotenv
-from sklearn.base import BaseEstimator, TransformerMixin
+from sklearn.base import BaseEstimator, TransformerMixin, clone
 from sklearn.cluster import KMeans
 from sklearn.compose import ColumnTransformer
 from sklearn.decomposition import PCA
@@ -56,7 +29,7 @@ from sklearn.metrics import (
     root_mean_squared_error,
     silhouette_score,
 )
-from sklearn.model_selection import GridSearchCV, train_test_split
+from sklearn.model_selection import GridSearchCV, KFold, cross_val_predict, train_test_split
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
@@ -889,7 +862,18 @@ def entrenar_regresion_peso(
         y_test=y_test,
         feature_cols=feature_cols,
     )
-    predicciones_hato = mejor_pipeline.predict(df[feature_cols])
+    # Predicciones out-of-fold para animales con pesaje (evita memorizar anomalías en X_train)
+    predicciones_hato = mejor_pipeline.predict(df[feature_cols]).astype(float)
+    mask_con_peso = df["ultimo_peso"].notna().to_numpy()
+    kf_oof = KFold(n_splits=5, shuffle=True, random_state=42)
+    pred_oof = cross_val_predict(
+        clone(mejor_pipeline),
+        X,
+        y,
+        cv=kf_oof,
+        n_jobs=-1,
+    )
+    predicciones_hato[mask_con_peso] = pred_oof
 
     resumen = {
         "tipo_modelo": "Supervisado — Regresión",
@@ -1255,10 +1239,22 @@ def construir_predicciones_y_alertas(
             )
 
     orden_sev = {"alta": 0, "media": 1}
+
+    def _urgencia_alerta(a: dict[str, Any]) -> float:
+        deficit_kg = max(0.0, -(a["error_peso_kg"] or 0.0))
+        costo_usd = float(a["costo_sanitario_acumulado"] or 0.0)
+        cond = a["condicion_corporal_promedio"]
+        penalizacion_cond = (
+            max(0.0, (3.0 - float(cond)) * 20.0)
+            if cond is not None and float(cond) <= 2.5
+            else 0.0
+        )
+        return max(costo_usd, deficit_kg / 10.0) + penalizacion_cond
+
     alertas.sort(
         key=lambda a: (
             orden_sev.get(a["severidad"], 2),
-            -(a["costo_sanitario_acumulado"] or 0.0),
+            -_urgencia_alerta(a),
             (a["error_peso_kg"] if a["error_peso_kg"] is not None else 0.0),
         )
     )
@@ -1471,7 +1467,7 @@ def main() -> None:
                 "clustering_hato": clu_resumen,
             },
             "resumen_alertas": resumen_alertas,
-            "alertas_tempranas": alertas_tempranas[:60],
+            "alertas_tempranas": alertas_tempranas,
             "predicciones_animales": predicciones_animales,
         }
 

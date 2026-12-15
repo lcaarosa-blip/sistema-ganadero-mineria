@@ -2,9 +2,16 @@ import { CLUSTER_COLORS, addCell, formatNumber } from "./utils.js";
 
 const clusterProfilesContainer = document.querySelector("#cluster-profiles");
 const analyticsTableMode = document.querySelector("#analytics-table-mode");
+const analyticsAlertsSearch = document.querySelector("#analytics-alerts-search");
 const analyticsAlertsTable = document.querySelector("#analytics-alerts-table");
+const alertsTableCount = document.querySelector("#alerts-table-count");
+const alertsPaginationNav = document.querySelector("#alerts-pagination");
+
+const ALERTS_PAGE_SIZE = 10;
 
 let cachedData = null;
+let currentPage = 1;
+let searchQuery = "";
 
 function renderClusterProfiles(clu) {
   if (!clusterProfilesContainer) return;
@@ -68,6 +75,109 @@ function renderClusterProfiles(clu) {
   });
 }
 
+function normalizeText(value) {
+  return String(value || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+}
+
+function matchesSearch(item, normalizedQuery) {
+  if (!normalizedQuery) return true;
+  const haystack = normalizeText(
+    [
+      item.codigo_arete,
+      item.nombre_alias,
+      item.raza,
+      item.nombre_potrero,
+      item.cluster_etiqueta,
+      item.motivo
+    ].join(" ")
+  );
+  return haystack.includes(normalizedQuery);
+}
+
+function getVisiblePages(current, total) {
+  if (total <= 7) {
+    return Array.from({ length: total }, (_, index) => index + 1);
+  }
+  const pages = [1];
+  const start = Math.max(2, current - 1);
+  const end = Math.min(total - 1, current + 1);
+
+  if (start > 2) pages.push("...");
+  for (let page = start; page <= end; page += 1) {
+    pages.push(page);
+  }
+  if (end < total - 1) pages.push("...");
+  pages.push(total);
+  return pages;
+}
+
+function createPageButton(label, targetPage, { active = false, disabled = false, ariaLabel } = {}) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = `page-button${active ? " active" : ""}`;
+  button.textContent = label;
+  button.disabled = disabled;
+  if (ariaLabel) button.setAttribute("aria-label", ariaLabel);
+  if (active) button.setAttribute("aria-current", "page");
+  if (!disabled && !active) {
+    button.addEventListener("click", () => {
+      currentPage = targetPage;
+      renderTable();
+    });
+  }
+  return button;
+}
+
+function renderPagination(totalItems, pageRowsCount, totalPages, noun) {
+  if (alertsTableCount) {
+    if (totalItems === 0) {
+      alertsTableCount.textContent = `0 ${noun}`;
+    } else {
+      const start = (currentPage - 1) * ALERTS_PAGE_SIZE + 1;
+      const end = Math.min(start + pageRowsCount - 1, totalItems);
+      alertsTableCount.textContent = `Mostrando ${start.toLocaleString("es-EC")}–${end.toLocaleString("es-EC")} de ${totalItems.toLocaleString("es-EC")} ${noun}`;
+    }
+  }
+
+  if (!alertsPaginationNav) return;
+  alertsPaginationNav.replaceChildren();
+  if (totalItems === 0 || totalPages <= 1) return;
+
+  alertsPaginationNav.append(
+    createPageButton("Anterior", currentPage - 1, {
+      disabled: currentPage <= 1,
+      ariaLabel: "Página anterior"
+    })
+  );
+
+  for (const item of getVisiblePages(currentPage, totalPages)) {
+    if (item === "...") {
+      const ellipsis = document.createElement("span");
+      ellipsis.className = "page-ellipsis";
+      ellipsis.textContent = "…";
+      ellipsis.setAttribute("aria-hidden", "true");
+      alertsPaginationNav.append(ellipsis);
+    } else {
+      alertsPaginationNav.append(
+        createPageButton(String(item), item, {
+          active: item === currentPage,
+          ariaLabel: `Página ${item}`
+        })
+      );
+    }
+  }
+
+  alertsPaginationNav.append(
+    createPageButton("Siguiente", currentPage + 1, {
+      disabled: currentPage >= totalPages,
+      ariaLabel: "Página siguiente"
+    })
+  );
+}
+
 function renderEmptyRow(message) {
   const tr = document.createElement("tr");
   const td = document.createElement("td");
@@ -82,15 +192,28 @@ function renderTable() {
   if (!analyticsAlertsTable || !cachedData) return;
   analyticsAlertsTable.replaceChildren();
   const mode = analyticsTableMode?.value || "alertas";
+  const normalizedQuery = normalizeText(searchQuery.trim());
 
   if (mode === "predicciones") {
-    const rows = (cachedData.predicciones_animales || [])
+    const filtered = (cachedData.predicciones_animales || [])
       .filter((a) => a.ultimo_peso !== null && a.ultimo_peso !== undefined)
-      .sort((a, b) => Math.abs(Number(b.error_peso_kg || 0)) - Math.abs(Number(a.error_peso_kg || 0)))
-      .slice(0, 25);
+      .filter((a) => matchesSearch(a, normalizedQuery))
+      .sort((a, b) => Math.abs(Number(b.error_peso_kg || 0)) - Math.abs(Number(a.error_peso_kg || 0)));
+
+    const totalItems = filtered.length;
+    const totalPages = Math.max(1, Math.ceil(totalItems / ALERTS_PAGE_SIZE));
+    currentPage = Math.min(Math.max(1, currentPage), totalPages);
+    const startIdx = (currentPage - 1) * ALERTS_PAGE_SIZE;
+    const rows = filtered.slice(startIdx, startIdx + ALERTS_PAGE_SIZE);
+
+    renderPagination(totalItems, rows.length, totalPages, "animales");
 
     if (!rows.length) {
-      renderEmptyRow("No hay animales con pesaje para comparar.");
+      renderEmptyRow(
+        normalizedQuery
+          ? "No se encontraron animales con pesaje que coincidan con tu búsqueda."
+          : "No hay animales con pesaje para comparar."
+      );
       return;
     }
 
@@ -163,14 +286,26 @@ function renderTable() {
   if (mode === "alertas_alta") {
     alertas = alertas.filter((a) => a.severidad === "alta");
   }
-  alertas = alertas.slice(0, 25);
+  alertas = alertas.filter((a) => matchesSearch(a, normalizedQuery));
 
-  if (!alertas.length) {
-    renderEmptyRow("No se detectaron alertas tempranas para el filtro seleccionado.");
+  const totalItems = alertas.length;
+  const totalPages = Math.max(1, Math.ceil(totalItems / ALERTS_PAGE_SIZE));
+  currentPage = Math.min(Math.max(1, currentPage), totalPages);
+  const startIdx = (currentPage - 1) * ALERTS_PAGE_SIZE;
+  const pageAlertas = alertas.slice(startIdx, startIdx + ALERTS_PAGE_SIZE);
+
+  renderPagination(totalItems, pageAlertas.length, totalPages, "alertas");
+
+  if (!pageAlertas.length) {
+    renderEmptyRow(
+      normalizedQuery
+        ? "No se encontraron alertas que coincidan con tu búsqueda."
+        : "No se detectaron alertas tempranas para el filtro seleccionado."
+    );
     return;
   }
 
-  for (const a of alertas) {
+  for (const a of pageAlertas) {
     const tr = document.createElement("tr");
 
     const tdAnimal = document.createElement("td");
@@ -232,12 +367,23 @@ function renderTable() {
 
 export function initSegmentosAlertasSection() {
   if (analyticsTableMode) {
-    analyticsTableMode.addEventListener("change", renderTable);
+    analyticsTableMode.addEventListener("change", () => {
+      currentPage = 1;
+      renderTable();
+    });
+  }
+  if (analyticsAlertsSearch) {
+    analyticsAlertsSearch.addEventListener("input", () => {
+      searchQuery = analyticsAlertsSearch.value;
+      currentPage = 1;
+      renderTable();
+    });
   }
 }
 
 export function renderSegmentosAlertas(data) {
   cachedData = data;
+  currentPage = 1;
   renderClusterProfiles(data.modelos?.clustering_hato);
   renderTable();
 }
