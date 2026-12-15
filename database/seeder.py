@@ -1,14 +1,24 @@
+import os
 import random
 from datetime import date, timedelta
+from pathlib import Path
+
 import mysql.connector
+from dotenv import load_dotenv
+
+BASE_DIR = Path(__file__).resolve().parent
+load_dotenv(BASE_DIR / ".env")
+load_dotenv(BASE_DIR.parent / ".env")
+
+use_ssl = os.getenv("DB_SSL", "false").strip().lower() == "true"
 
 conn = mysql.connector.connect(
-    host="gateway01.us-east-1.prod.aws.tidbcloud.com",
-    port=4000,
-    user="2xY5bx5A4wNtb9J.root",
-    password="Bva7ChIJ4qKYQQ1A",
-    database="db_ganaderia_manabi",
-    ssl_disabled=False
+    host=os.getenv("DB_HOST") or "localhost",
+    port=int(os.getenv("DB_PORT") or 3306),
+    user=os.getenv("DB_USER") or "root",
+    password=os.getenv("DB_PASSWORD", ""),
+    database=os.getenv("DB_NAME") or "db_ganaderia_manabi",
+    ssl_disabled=not use_ssl,
 )
 
 cursor = conn.cursor()
