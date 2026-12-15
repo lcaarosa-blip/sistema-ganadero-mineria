@@ -628,14 +628,25 @@
               <p class="eyebrow">Acción en campo</p>
               <h3>Animales para revisar y comparativa de peso esperado</h3>
             </div>
-            <label class="analytics-filter">
-              <span>Mostrar</span>
-              <select id="analytics-table-mode">
-                <option value="alertas">Todas las alertas de atención</option>
-                <option value="alertas_alta">Solo prioridad alta</option>
-                <option value="predicciones">Peso real vs. peso esperado</option>
-              </select>
-            </label>
+            <div class="alerts-controls">
+              <label class="analytics-search">
+                <span>Buscar animal</span>
+                <input
+                  type="search"
+                  id="analytics-alerts-search"
+                  placeholder="Arete, alias, raza o potrero..."
+                  autocomplete="off"
+                >
+              </label>
+              <label class="analytics-filter">
+                <span>Mostrar</span>
+                <select id="analytics-table-mode">
+                  <option value="alertas">Todas las alertas de atención</option>
+                  <option value="alertas_alta">Solo prioridad alta</option>
+                  <option value="predicciones">Peso real vs. peso esperado</option>
+                </select>
+              </label>
+            </div>
           </div>
           <div class="table-wrap">
             <table>
@@ -653,6 +664,10 @@
                 <tr><td class="table-message" colspan="6">Cargando alertas y estimaciones...</td></tr>
               </tbody>
             </table>
+          </div>
+          <div class="table-footer">
+            <p class="table-summary" id="alerts-table-count"></p>
+            <nav class="pagination" id="alerts-pagination" aria-label="Paginación de alertas y predicciones"></nav>
           </div>
         </section>
       </section>
