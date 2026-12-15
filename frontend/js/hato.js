@@ -1,11 +1,18 @@
+import {
+  addCell,
+  clearBanner,
+  displayDate,
+  request,
+  setCount,
+  showBanner
+} from "./utils.js";
+
 const form = document.querySelector("#animal-form");
 const codeInput = form.elements.codigo_arete;
 const tableBody = document.querySelector("#animals-table");
 const searchInput = document.querySelector("#search-input");
 const potreroSelect = document.querySelector("#potrero-select");
 const notice = document.querySelector("#notice");
-const connectionStatus = document.querySelector("#connection-status");
-const connectionLabel = document.querySelector("#connection-label");
 const cancelEditButton = document.querySelector("#cancel-edit");
 const submitButton = document.querySelector("#submit-button");
 const formTitle = document.querySelector("#form-title");
@@ -22,6 +29,8 @@ const filterFechaHasta = document.querySelector("#filter-fecha-hasta");
 const customDateRange = document.querySelector("#custom-date-range");
 const clearFiltersButton = document.querySelector("#clear-filters");
 
+const ESTADOS_BLOQUEADOS = new Set(["Fallecido", "Vendido"]);
+
 let animals = [];
 let editingAnimalId = null;
 let nextAnimalCode = "";
@@ -31,40 +40,15 @@ let pageSize = Number(pageSizeSelect?.value) || 10;
 let totalAnimals = 0;
 let totalPages = 1;
 
-async function request(url, options = {}) {
-  const response = await fetch(url, {
-    headers: { "Content-Type": "application/json" },
-    ...options
-  });
-  const data = await response.json();
-
-  if (!response.ok) {
-    throw new Error(data.error || `Error del servidor (${response.status})`);
-  }
-  return data;
+export function showHatoNotice(message, type) {
+  showBanner(notice, message, type);
 }
 
-function showNotice(message, type) {
-  notice.textContent = message;
-  notice.className = `notice visible ${type}`;
+export function clearHatoNotice() {
+  clearBanner(notice);
 }
 
-function clearNotice() {
-  notice.textContent = "";
-  notice.className = "notice";
-}
-
-function setConnectionStatus(message, state) {
-  connectionStatus.classList.remove("is-checking", "is-ready", "is-error");
-  connectionStatus.classList.add(`is-${state}`);
-  connectionLabel.textContent = message;
-}
-
-function setCount(id, value) {
-  document.querySelector(id).textContent = Number(value).toLocaleString("es-EC");
-}
-
-async function loadAudit() {
+export async function loadAudit() {
   const audit = await request("/api/auditoria");
   setCount("#total-general", audit.totalGeneral);
   for (const row of audit.desglose) {
@@ -91,21 +75,6 @@ async function loadNextAnimalCode() {
   const result = await request("/api/animales/siguiente-codigo");
   nextAnimalCode = result.codigo_arete;
   if (editingAnimalId === null) codeInput.value = nextAnimalCode;
-}
-
-function addCell(row, value) {
-  const cell = document.createElement("td");
-  cell.textContent = value ?? "—";
-  row.append(cell);
-  return cell;
-}
-
-function displayDate(value) {
-  if (!value) return "—";
-  const date = new Date(value);
-  return Number.isNaN(date.getTime())
-    ? String(value)
-    : date.toLocaleDateString("es-EC", { timeZone: "UTC" });
 }
 
 function renderAnimals() {
@@ -156,11 +125,17 @@ function renderAnimals() {
     const actions = document.createElement("td");
     const actionGroup = document.createElement("div");
     actionGroup.className = "row-actions";
+    const isLocked = ESTADOS_BLOQUEADOS.has(animal.estado);
     const editButton = document.createElement("button");
     editButton.type = "button";
     editButton.className = "row-button";
-    editButton.textContent = "Editar";
-    editButton.addEventListener("click", () => beginEdit(animal));
+    editButton.textContent = isLocked ? "Bloqueado" : "Editar";
+    editButton.disabled = isLocked;
+    if (isLocked) {
+      editButton.title = `No se puede modificar un animal en estado ${animal.estado}`;
+    } else {
+      editButton.addEventListener("click", () => beginEdit(animal));
+    }
     const deleteButton = document.createElement("button");
     deleteButton.type = "button";
     deleteButton.className = "row-button delete";
@@ -206,7 +181,6 @@ function createPageButton(label, targetPage, { active = false, disabled = false,
 
 function renderPagination() {
   paginationNav.replaceChildren();
-
   if (totalAnimals === 0) return;
 
   paginationNav.append(
@@ -263,7 +237,7 @@ async function goToPage(page) {
   try {
     await loadAnimals(page);
   } catch (error) {
-    showNotice(error.message, "error");
+    showHatoNotice(error.message, "error");
   }
 }
 
@@ -302,6 +276,10 @@ async function loadAnimals(page = currentPage) {
 }
 
 function beginEdit(animal) {
+  if (ESTADOS_BLOQUEADOS.has(animal.estado)) {
+    showHatoNotice(`No se puede modificar un animal en estado ${animal.estado}.`, "error");
+    return;
+  }
   editingAnimalId = animal.id_animal;
   for (const [name, value] of Object.entries(animal)) {
     if (name === "fecha_nacimiento") continue;
@@ -312,7 +290,7 @@ function beginEdit(animal) {
   submitButton.textContent = "Guardar cambios";
   cancelEditButton.hidden = false;
   form.elements.codigo_arete.focus();
-  clearNotice();
+  clearHatoNotice();
 }
 
 function resetForm() {
@@ -324,125 +302,118 @@ function resetForm() {
   cancelEditButton.hidden = true;
 }
 
-form.addEventListener("submit", async (event) => {
-  event.preventDefault();
-  clearNotice();
-  submitButton.disabled = true;
-
-  const values = Object.fromEntries(new FormData(form));
-  const payload = {
-    ...values,
-    codigo_arete: values.codigo_arete.trim(),
-    nombre_alias: values.nombre_alias.trim() || null,
-    raza: values.raza.trim(),
-    id_potrero: Number(values.id_potrero)
-  };
-  const isEditing = editingAnimalId !== null;
-
-  try {
-    await request(
-      isEditing ? `/api/animales/${editingAnimalId}` : "/api/animales",
-      { method: isEditing ? "PUT" : "POST", body: JSON.stringify(payload) }
-    );
-    if (!isEditing) nextAnimalCode = "";
-    resetForm();
-    showNotice(isEditing ? "Animal actualizado correctamente." : "Animal registrado correctamente.", "success");
-    await Promise.all([
-      loadAnimals(isEditing ? currentPage : 1),
-      loadAudit(),
-      ...(!isEditing ? [loadNextAnimalCode()] : [])
-    ]);
-  } catch (error) {
-    showNotice(error.message, "error");
-  } finally {
-    submitButton.disabled = false;
-  }
-});
-
-cancelEditButton.addEventListener("click", resetForm);
-
-async function applyFilters() {
-  try {
-    await loadAnimals(1);
-  } catch (error) {
-    showNotice(error.message, "error");
-  }
-}
-
-searchInput.addEventListener("input", () => {
-  syncFilterUI();
-  clearTimeout(searchTimer);
-  searchTimer = setTimeout(applyFilters, 250);
-});
-
-for (const control of [
-  filterProposito,
-  filterPotrero,
-  filterSexo,
-  filterEstado,
-  filterFechaDesde,
-  filterFechaHasta
-]) {
-  control.addEventListener("change", applyFilters);
-}
-
-filterNacimiento.addEventListener("change", () => {
-  if (filterNacimiento.value !== "custom") {
-    filterFechaDesde.value = "";
-    filterFechaHasta.value = "";
-  }
-  syncFilterUI();
-  applyFilters();
-});
-
-clearFiltersButton.addEventListener("click", () => {
-  searchInput.value = "";
-  filterProposito.value = "";
-  filterPotrero.value = "";
-  filterSexo.value = "";
-  filterEstado.value = "";
-  filterNacimiento.value = "";
-  filterFechaDesde.value = "";
-  filterFechaHasta.value = "";
-  syncFilterUI();
-  applyFilters();
-});
-
-pageSizeSelect.addEventListener("change", () => {
-  pageSize = Number(pageSizeSelect.value) || 10;
-  applyFilters();
-});
-
 async function deleteAnimal(animal) {
   const confirmed = window.confirm(`¿Eliminar el animal ${animal.codigo_arete}?`);
   if (!confirmed) return;
 
   try {
     await request(`/api/animales/${animal.id_animal}`, { method: "DELETE" });
-    showNotice("Animal eliminado correctamente.", "success");
+    showHatoNotice("Animal eliminado correctamente.", "success");
     await Promise.all([loadAnimals(currentPage), loadAudit()]);
   } catch (error) {
-    showNotice(error.message, "error");
+    showHatoNotice(error.message, "error");
   }
 }
 
-async function initialize() {
-  setConnectionStatus("Verificando conexión...", "checking");
-  const results = await Promise.allSettled([
+async function applyFilters() {
+  try {
+    await loadAnimals(1);
+  } catch (error) {
+    showHatoNotice(error.message, "error");
+  }
+}
+
+export function initHatoSection() {
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    clearHatoNotice();
+    submitButton.disabled = true;
+
+    const values = Object.fromEntries(new FormData(form));
+    const payload = {
+      ...values,
+      codigo_arete: values.codigo_arete.trim(),
+      nombre_alias: values.nombre_alias.trim() || null,
+      raza: values.raza.trim(),
+      id_potrero: Number(values.id_potrero)
+    };
+    const isEditing = editingAnimalId !== null;
+
+    try {
+      await request(
+        isEditing ? `/api/animales/${editingAnimalId}` : "/api/animales",
+        { method: isEditing ? "PUT" : "POST", body: JSON.stringify(payload) }
+      );
+      if (!isEditing) nextAnimalCode = "";
+      resetForm();
+      showHatoNotice(
+        isEditing ? "Animal actualizado correctamente." : "Animal registrado correctamente.",
+        "success"
+      );
+      await Promise.all([
+        loadAnimals(isEditing ? currentPage : 1),
+        loadAudit(),
+        ...(!isEditing ? [loadNextAnimalCode()] : [])
+      ]);
+    } catch (error) {
+      showHatoNotice(error.message, "error");
+    } finally {
+      submitButton.disabled = false;
+    }
+  });
+
+  cancelEditButton.addEventListener("click", resetForm);
+
+  searchInput.addEventListener("input", () => {
+    syncFilterUI();
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(applyFilters, 250);
+  });
+
+  for (const control of [
+    filterProposito,
+    filterPotrero,
+    filterSexo,
+    filterEstado,
+    filterFechaDesde,
+    filterFechaHasta
+  ]) {
+    control.addEventListener("change", applyFilters);
+  }
+
+  filterNacimiento.addEventListener("change", () => {
+    if (filterNacimiento.value !== "custom") {
+      filterFechaDesde.value = "";
+      filterFechaHasta.value = "";
+    }
+    syncFilterUI();
+    applyFilters();
+  });
+
+  clearFiltersButton.addEventListener("click", () => {
+    searchInput.value = "";
+    filterProposito.value = "";
+    filterPotrero.value = "";
+    filterSexo.value = "";
+    filterEstado.value = "";
+    filterNacimiento.value = "";
+    filterFechaDesde.value = "";
+    filterFechaHasta.value = "";
+    syncFilterUI();
+    applyFilters();
+  });
+
+  pageSizeSelect.addEventListener("change", () => {
+    pageSize = Number(pageSizeSelect.value) || 10;
+    applyFilters();
+  });
+}
+
+export function loadHatoData() {
+  return Promise.allSettled([
     loadAudit(),
     loadPotreros(),
     loadAnimals(),
     loadNextAnimalCode()
   ]);
-  const failed = results.find((result) => result.status === "rejected");
-  if (failed) {
-    setConnectionStatus("Error de conexión", "error");
-    showNotice(`No se pudo cargar la información: ${failed.reason.message}`, "error");
-    return;
-  }
-
-  setConnectionStatus("Sistema funcionando", "ready");
-  showNotice("Sistema funcionando correctamente. Datos cargados.", "success");
 }
-
-initialize();

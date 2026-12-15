@@ -6,7 +6,8 @@
     <meta name="theme-color" content="#244b36">
     <title>ASOGASINGA</title>
     <link rel="stylesheet" href="/styles.css">
-    <script src="/app.js" defer></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js" defer></script>
+    <script type="module" src="/js/main.js"></script>
   </head>
   <body>
     <header class="topbar">
@@ -21,14 +22,33 @@
       </span>
     </header>
 
+    <nav class="section-nav" aria-label="Secciones principales">
+      <div class="section-nav-inner" role="tablist">
+        <button class="nav-tab is-active" type="button" role="tab" aria-selected="true" data-section="hato">
+          Gestión del Hato
+        </button>
+        <button class="nav-tab" type="button" role="tab" aria-selected="false" data-section="campo">
+          Pesajes y Salud
+        </button>
+        <button class="nav-tab" type="button" role="tab" aria-selected="false" data-section="modelos">
+          Análisis del Hato
+        </button>
+        <button class="nav-tab" type="button" role="tab" aria-selected="false" data-section="alertas">
+          <span>Grupos y Alertas</span>
+          <span class="nav-badge" id="nav-alerts-badge" hidden>0</span>
+        </button>
+      </div>
+    </nav>
+
     <main class="page">
-      <section class="intro">
-        <div>
-          <p class="eyebrow">Resumen del hato</p>
-          <h2>Hola, aquí está tu ganadería</h2>
-          <p class="muted">Consulta y administra tus animales desde un solo lugar.</p>
-        </div>
-      </section>
+      <section class="view-section" id="view-hato" data-section-panel="hato">
+        <section class="intro">
+          <div>
+            <p class="eyebrow">Resumen del hato</p>
+            <h2>Hola, aquí está tu ganadería</h2>
+            <p class="muted">Consulta y administra tus animales desde un solo lugar.</p>
+          </div>
+        </section>
 
       <section class="summary-grid" aria-label="Resumen de registros">
         <article class="summary-card summary-primary">
@@ -231,6 +251,412 @@
           </div>
         </section>
       </section>
+      </section>
+
+      <section class="view-section campo-view" id="view-campo" data-section-panel="campo" aria-label="Pesajes y salud del ganado" hidden>
+        <section class="intro">
+          <div>
+            <p class="eyebrow">Controles de campo</p>
+            <h2>Pesajes, vacunas y salud del hato</h2>
+            <p class="muted">Busca un animal para consultar su potrero, evolución de peso y vacunas, y registrar nuevos controles.</p>
+          </div>
+        </section>
+
+        <p id="campo-notice" class="notice" role="status" aria-live="polite"></p>
+
+        <section class="panel animal-picker-panel">
+          <div class="panel-heading list-heading">
+            <div>
+              <p class="eyebrow">Paso 1 · Seleccionar res</p>
+              <h3>Buscar animal del hato</h3>
+            </div>
+            <button type="button" class="button button-secondary" id="campo-clear-animal" hidden>
+              Cambiar animal
+            </button>
+          </div>
+
+          <div class="animal-search-box">
+            <label>
+              Buscar por código de arete, alias o raza
+              <input
+                type="search"
+                id="campo-animal-search"
+                placeholder="Ej. EC-MAN-0001, Lucero o Brahman..."
+                autocomplete="off"
+              >
+            </label>
+            <div class="search-results-dropdown" id="campo-search-results" role="listbox" hidden></div>
+          </div>
+
+          <div class="selected-animal-empty" id="campo-empty-state">
+            Escribe el código o nombre de un animal arriba y selecciónalo para completar automáticamente su potrero, último peso y vacunas.
+          </div>
+
+          <div class="selected-animal-card" id="campo-selected-card" hidden>
+            <div class="selected-animal-top">
+              <div>
+                <span class="selected-animal-code" id="campo-sel-code">—</span>
+                <span class="selected-animal-meta" id="campo-sel-meta">—</span>
+              </div>
+              <span class="badge" id="campo-sel-estado">Activo</span>
+            </div>
+            <div class="selected-animal-grid">
+              <div class="selected-stat">
+                <span class="selected-stat-label">Potrero actual</span>
+                <strong id="campo-sel-potrero">—</strong>
+                <span class="selected-stat-sub" id="campo-sel-pasto">—</span>
+              </div>
+              <div class="selected-stat">
+                <span class="selected-stat-label">Último peso registrado</span>
+                <strong id="campo-sel-peso">—</strong>
+                <span class="selected-stat-sub" id="campo-sel-peso-sub">—</span>
+              </div>
+              <div class="selected-stat">
+                <span class="selected-stat-label">Condición corporal</span>
+                <strong id="campo-sel-cond">—</strong>
+                <span class="selected-stat-sub" id="campo-sel-suplemento">—</span>
+              </div>
+              <div class="selected-stat">
+                <span class="selected-stat-label">Vacunas y salud</span>
+                <strong id="campo-sel-salud">—</strong>
+                <span class="selected-stat-sub" id="campo-sel-salud-sub">—</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="campo-forms-grid">
+          <section class="panel">
+            <div class="panel-heading">
+              <p class="eyebrow">Paso 2A · Control de peso</p>
+              <h3>Registrar pesaje</h3>
+              <p class="chart-subtitle" id="pesaje-target-info">Selecciona un animal arriba para habilitar el registro.</p>
+            </div>
+            <form id="pesaje-form">
+              <div class="form-row">
+                <label>
+                  Animal seleccionado
+                  <input type="text" id="pesaje-animal-display" placeholder="Ningún animal seleccionado" readonly>
+                </label>
+                <label>
+                  Potrero (automático)
+                  <input type="text" id="pesaje-potrero-display" placeholder="—" readonly>
+                </label>
+              </div>
+              <div class="form-row">
+                <label>
+                  Fecha de pesaje *
+                  <input type="date" name="fecha_pesaje" id="pesaje-fecha" required>
+                </label>
+                <label>
+                  Peso actual (kg) *
+                  <input type="number" name="peso_kg" min="15" max="1500" step="0.1" placeholder="Ej. 435.5" required>
+                </label>
+              </div>
+              <div class="form-row">
+                <label>
+                  Condición corporal (1 a 5) *
+                  <input type="number" name="condicion_corporal" min="1" max="5" step="0.5" placeholder="Ej. 3.5" required>
+                </label>
+                <label>
+                  Tipo de suplemento
+                  <select name="tipo_suplemento" id="pesaje-suplemento">
+                    <option value="Ninguno">Ninguno</option>
+                    <option value="Sal Mineralizada">Sal Mineralizada</option>
+                    <option value="Melaza + Urea">Melaza + Urea</option>
+                    <option value="Balanceado Engorde">Balanceado Engorde</option>
+                    <option value="Silo de Maíz">Silo de Maíz</option>
+                  </select>
+                </label>
+              </div>
+              <p class="form-help">Escala corporal: 1 = muy flaco · 3 = óptimo · 5 = sobrepeso. Al guardar se calcula si subió o bajó.</p>
+              <div class="form-actions">
+                <button type="submit" class="button button-primary" id="pesaje-submit-btn" disabled>
+                  Guardar pesaje
+                </button>
+              </div>
+            </form>
+          </section>
+
+          <section class="panel">
+            <div class="panel-heading">
+              <p class="eyebrow">Paso 2B · Sanidad y vacunas</p>
+              <h3>Registrar evento sanitario</h3>
+              <p class="chart-subtitle" id="sanitario-target-info">Selecciona un animal arriba para registrar vacunas o tratamientos.</p>
+            </div>
+            <form id="sanitario-form">
+              <div class="form-row">
+                <label>
+                  Animal seleccionado
+                  <input type="text" id="sanitario-animal-display" placeholder="Ningún animal seleccionado" readonly>
+                </label>
+                <label>
+                  Potrero (automático)
+                  <input type="text" id="sanitario-potrero-display" placeholder="—" readonly>
+                </label>
+              </div>
+              <div class="form-row">
+                <label>
+                  Fecha del evento *
+                  <input type="date" name="fecha_evento" id="sanitario-fecha" required>
+                </label>
+                <label>
+                  Tipo de evento *
+                  <select name="tipo_evento" required>
+                    <option value="Vacunacion">Vacunación</option>
+                    <option value="Desparasitacion">Desparasitación</option>
+                    <option value="Enfermedad">Enfermedad</option>
+                    <option value="Tratamiento">Tratamiento</option>
+                  </select>
+                </label>
+              </div>
+              <label>
+                Diagnóstico o motivo *
+                <input
+                  type="text"
+                  name="diagnostico"
+                  list="diagnosticos-sugeridos"
+                  placeholder="Ej. Prevención Fiebre Aftosa"
+                  required
+                >
+                <datalist id="diagnosticos-sugeridos">
+                  <option value="Prevención Fiebre Aftosa"></option>
+                  <option value="Prevención Carbón Sintomático"></option>
+                  <option value="Control Parásitos Internos/Externos"></option>
+                  <option value="Control Garrapatas"></option>
+                  <option value="Mastitis Subclínica"></option>
+                  <option value="Anaplasmosis Bovina"></option>
+                  <option value="Suplementación Vitamínica"></option>
+                </datalist>
+              </label>
+              <div class="form-row">
+                <label>
+                  Vacuna o medicamento *
+                  <input
+                    type="text"
+                    name="medicamento"
+                    list="medicamentos-sugeridos"
+                    placeholder="Ej. Aftogan"
+                    required
+                  >
+                  <datalist id="medicamentos-sugeridos">
+                    <option value="Aftogan"></option>
+                    <option value="Bacterina Triple"></option>
+                    <option value="Ivermectina 1%"></option>
+                    <option value="Cipermetrina"></option>
+                    <option value="Cefalexina Intramamaria"></option>
+                    <option value="Oxitetraciclina LA"></option>
+                    <option value="Complejo B + ADE"></option>
+                  </datalist>
+                </label>
+                <label>
+                  Costo (USD) *
+                  <input type="number" name="costo_usd" min="0" step="0.01" value="0.00" required>
+                </label>
+              </div>
+              <div class="form-actions">
+                <button type="submit" class="button button-primary" id="sanitario-submit-btn" disabled>
+                  Guardar evento sanitario
+                </button>
+              </div>
+            </form>
+          </section>
+        </section>
+
+        <section class="panel history-controls-panel">
+          <div class="panel-heading list-heading">
+            <div>
+              <p class="eyebrow">Historial reciente</p>
+              <h3>Controles de peso y eventos sanitarios</h3>
+            </div>
+            <label class="analytics-filter">
+              <span>Ver historial de</span>
+              <select id="campo-history-scope">
+                <option value="todos">Todo el hato (últimos 50)</option>
+                <option value="seleccionado" disabled>Solo el animal seleccionado</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="campo-history-grid">
+            <div>
+              <h4 class="history-subheading">Pesajes y variación de peso</h4>
+              <div class="table-wrap">
+                <table class="campo-table">
+                  <thead>
+                    <tr>
+                      <th>Arete / Potrero</th>
+                      <th>Fecha</th>
+                      <th>Peso y cambio</th>
+                      <th>Cond. / Suplemento</th>
+                    </tr>
+                  </thead>
+                  <tbody id="pesajes-history-table">
+                    <tr><td class="table-message" colspan="4">Cargando pesajes...</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div>
+              <h4 class="history-subheading">Vacunas y eventos sanitarios</h4>
+              <div class="table-wrap">
+                <table class="campo-table">
+                  <thead>
+                    <tr>
+                      <th>Arete / Potrero</th>
+                      <th>Fecha</th>
+                      <th>Tipo y diagnóstico</th>
+                      <th>Medicamento / Costo</th>
+                    </tr>
+                  </thead>
+                  <tbody id="sanitarios-history-table">
+                    <tr><td class="table-message" colspan="4">Cargando eventos sanitarios...</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+      </section>
+
+      <div id="analytics-toolbar" class="analytics-toolbar" hidden>
+        <div class="analytics-header">
+          <div>
+            <p class="eyebrow">Análisis inteligente del hato</p>
+            <h2 id="analytics-heading">Salud, Peso y Proyección del Hato</h2>
+            <p class="muted" id="analytics-updated">Cargando resultados del análisis...</p>
+          </div>
+          <div class="analytics-actions">
+            <button class="button button-primary" type="button" id="retrain-mining-btn">
+              Actualizar análisis
+            </button>
+          </div>
+        </div>
+        <p id="analytics-notice" class="notice" role="status" aria-live="polite"></p>
+      </div>
+
+      <section class="view-section analytics-view" id="view-modelos" data-section-panel="modelos" aria-labelledby="analytics-heading" hidden>
+        <section class="summary-grid analytics-kpi-grid" aria-label="Indicadores principales del análisis">
+          <article class="summary-card">
+            <span class="summary-label">Precisión al estimar el peso</span>
+            <strong id="kpi-reg-r2">—</strong>
+            <span class="summary-hint" id="kpi-reg-detail">Esperando resultados...</span>
+          </article>
+          <article class="summary-card">
+            <span class="summary-label">Grupos detectados en el hato</span>
+            <strong id="kpi-clu-sil">—</strong>
+            <span class="summary-hint" id="kpi-clu-detail">Esperando resultados...</span>
+          </article>
+          <article class="summary-card">
+            <span class="summary-label">Datos faltantes completados</span>
+            <strong id="kpi-etl-quality">—</strong>
+            <span class="summary-hint" id="kpi-etl-detail">Esperando resultados...</span>
+          </article>
+          <article class="summary-card">
+            <span class="summary-label">Animales que requieren atención</span>
+            <strong id="kpi-alerts-total">—</strong>
+            <span class="summary-hint" id="kpi-alerts-detail">Esperando resultados...</span>
+          </article>
+        </section>
+
+        <section class="charts-grid" aria-label="Gráficos del análisis ganadero">
+          <article class="panel chart-panel">
+            <div class="panel-heading">
+              <p class="eyebrow">Estimación de peso del ganado</p>
+              <h3>¿Qué método predice mejor el peso de tus animales?</h3>
+              <p class="chart-subtitle">Comparamos 3 métodos de cálculo; mientras más cerca del 100%, más exacta es la estimación del peso.</p>
+            </div>
+            <div class="chart-box">
+              <canvas id="chart-regression-models"></canvas>
+            </div>
+            <p class="chart-footnote" id="regression-models-summary"></p>
+          </article>
+
+          <article class="panel chart-panel">
+            <div class="panel-heading">
+              <p class="eyebrow">Factores que explican el peso</p>
+              <h3>¿Qué influye más en el peso de un animal?</h3>
+              <p class="chart-subtitle">Muestra qué características de la finca pesan más al calcular cuántos kilos debería tener cada res.</p>
+            </div>
+            <div class="chart-box">
+              <canvas id="chart-feature-importance"></canvas>
+            </div>
+            <p class="chart-footnote" id="feature-importance-summary"></p>
+          </article>
+
+          <article class="panel chart-panel">
+            <div class="panel-heading">
+              <p class="eyebrow">Mapa de grupos del hato</p>
+              <h3>¿Cómo se agrupa tu ganado según su estado y productividad?</h3>
+              <p class="chart-subtitle">Cada punto es un animal. Los puntos cercanos tienen edad, peso, salud y producción parecidos; pasa el cursor para ver cada res.</p>
+            </div>
+            <div class="chart-box">
+              <canvas id="chart-clusters-pca"></canvas>
+            </div>
+            <p class="chart-footnote" id="clusters-pca-summary"></p>
+          </article>
+
+          <article class="panel chart-panel">
+            <div class="panel-heading">
+              <p class="eyebrow">Elección de cantidad de grupos</p>
+              <h3 id="elbow-chart-title">¿Por qué esta división en grupos es la mejor?</h3>
+              <p class="chart-subtitle">Probamos dividir el hato en 2, 3, 4 y 5 grupos. La línea naranja mide qué tan claros quedan (más alto es mejor) y la azul qué tan parejos son por dentro (más bajo es mejor).</p>
+            </div>
+            <div class="chart-box">
+              <canvas id="chart-elbow-silhouette"></canvas>
+            </div>
+            <p class="chart-footnote" id="elbow-silhouette-summary"></p>
+          </article>
+        </section>
+      </section>
+
+      <section class="view-section analytics-view" id="view-alertas" data-section-panel="alertas" aria-label="Grupos del hato y alertas de campo" hidden>
+        <section class="panel profiles-panel" aria-label="Perfiles del hato por grupo">
+          <div class="panel-heading">
+            <p class="eyebrow">Grupos encontrados automáticamente</p>
+            <h3>Perfiles del hato y recomendaciones de manejo</h3>
+          </div>
+          <div class="cluster-profiles-grid" id="cluster-profiles">
+            <p class="muted">Cargando perfiles del hato...</p>
+          </div>
+        </section>
+
+        <section class="panel alerts-panel" aria-label="Predicciones y alertas tempranas">
+          <div class="panel-heading list-heading">
+            <div>
+              <p class="eyebrow">Acción en campo</p>
+              <h3>Animales para revisar y comparativa de peso esperado</h3>
+            </div>
+            <label class="analytics-filter">
+              <span>Mostrar</span>
+              <select id="analytics-table-mode">
+                <option value="alertas">Todas las alertas de atención</option>
+                <option value="alertas_alta">Solo prioridad alta</option>
+                <option value="predicciones">Peso real vs. peso esperado</option>
+              </select>
+            </label>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Arete / Animal</th>
+                  <th>Grupo del hato</th>
+                  <th>Peso real / esperado</th>
+                  <th>Condición / Gasto vet.</th>
+                  <th>Prioridad / Motivo</th>
+                  <th>Acción recomendada</th>
+                </tr>
+              </thead>
+              <tbody id="analytics-alerts-table">
+                <tr><td class="table-message" colspan="6">Cargando alertas y estimaciones...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </section>
+
       <footer>Ganadería Manabí <span>·</span> Administración sencilla de tu finca</footer>
     </main>
   </body>
